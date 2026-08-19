@@ -1,5 +1,5 @@
 ﻿; Note: This script requires BOM encoding (UTF-8) to display characters properly.
-Version := "v1.1.8"
+Version := "v1.1.9"
 
 ;Future todo ideas:
 
@@ -104,7 +104,7 @@ Global verboseMode := A_ScriptName == "CaseNotes_dev.ahk" ? 1 : 0, extraVerboseM
         , FosterChildBCmissing: { baseText: "BC [foster]", inputAdject: " for ", promptText: "Who is birth verification and the placement form needed for?`n`nExample: 'Susie, Bobby Jr' or 'all foster children'" }
         , PaternityMissing: { baseText: "Paternity", inputAdject: " for ", promptText: "Who is paternity verification needed for?`n`nExample: 'Susie, Bobby Jr' or 'all children' or 'Robert / Bobby Jr'" }
         , IncomePlusNameMissing: { baseText: "Income", inputAdject: " for ", promptText: "Who is the income verification needed for?`n`n'...most recent 30 days income for _________'" }
-        , CustodySchedulePlusNamesMissing: { baseText: "Custody", inputAdject: " for ", promptText: "Who is the schedule needed for?`n'...stating the current parenting time schedule for: ____________'`n`nExample: 'Susie and Bobby Jr' or 'your children'" }
+        , CustodySchedulePlusNamesMissing: { baseText: "Custody", inputAdject: " for ", promptText: "Who is the schedule needed for?`n'...stating the current parenting time schedule for ____________'`n`nExample: 'Susie and Bobby Jr' or 'your children'" }
         , WorkSchedulePlusNameMissing: { baseText: "Work Schedule", inputAdject: " for ", promptText: "Who is the work schedule needed for?" }
         , DependentAdultStudentMissing: { baseText: "Dependent adult child: FT Student and 50" pct "+ Expenses", inputAdject: " for ", promptText: "Who is the adult dependent student?" }
         , ChildSupportFormsMissing: { baseText: "Child Support Forms", inputAdject: " - ", promptText: "Enter the number of sets of Child Support forms needed`nor the names of the absent parent/children. `n`nExample: 'Robert / Susie, Bobby Jr' or '2'" }
@@ -473,9 +473,9 @@ outputCaseNote(outputInstruction:="") {
     If (!madeCaseNote) {
         Return
     }
-    outputInstruction := outputInstruction == StrLen(outputInstruction) ? outputInstruction : A_GuiControl
+    outputInstruction := Abs(outputInstruction) > 0 || StrLen(outputInstruction) < 1 ? A_GuiControl : outputInstruction
     ; v2 Convert to switch
-    If (outputInstruction == "backupNoteButton" || ini.employeeInfo.employeeAlwaysBackup == 1) {
+    If (outputInstruction == "backupNoteButton" || outputInstruction == "backupNoteAtExit" || ini.employeeInfo.employeeAlwaysBackup == 1) {
         outputCaseNoteBackup(madeCaseNote)
 	}
     If (outputInstruction == "mec2NoteButton") {
@@ -484,7 +484,9 @@ outputCaseNote(outputInstruction:="") {
         outputCaseNoteMaxis(madeCaseNote)
     }
     sleep 500
-    Clipboard := caseNumber
+    If (outputInstruction != "backupNoteAtExit") {
+        Clipboard := caseNumber
+    }
 }
 outputCaseNoteMec2(ByRef sendingCaseNote) { ; don't collapse until v2
     Global
@@ -586,8 +588,9 @@ outputCaseNoteBackup(ByRef sendingCaseNote) {
     If (extraVerboseMode) {
         openOversizedNoteGui(backupString)
     }
+    ;GuiControl, MainGui:Show, openLocalSaveButton
+    showHideControl("MainGui", "Show", "openLocalSaveButton")
     GuiControl, MainGui:Text, backupNoteButton, % "Saved " cm
-    GuiControl, MainGui:Show, openLocalSaveButton
     caseNoteEntered.mec2NoteEntered := 1
     caseNoteEntered.maxisNoteEntered := 1
 }
@@ -752,7 +755,8 @@ calcDates() {
             If (scheduleMissing) {
                 autoDenyObject.autoDenyExtensionSpecLetter .= "Assistance hours at your provider"
                 autoDenyObject.autoDenyExtensionSpecLetter .= dateObject.todayYMD > dateObject.RedetDueYMD ? " have ended" : " will end"
-                autoDenyObject.autoDenyExtensionSpecLetter .= " until we receive the above items. `n"
+                ;autoDenyObject.autoDenyExtensionSpecLetter .= " (the later of redetermination date or today+15ish days) unless we receive the above items. `n"
+                autoDenyObject.autoDenyExtensionSpecLetter .= " if we do not receive the above items. `n"
             }
             If (providerIssue) {
                 autoDenyObject.autoDenyExtensionSpecLetter .= "The above items must be resolved before assistance hours at your provider can be approved. `n"
@@ -804,11 +808,11 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.1of1 " vChildSupportNoncooperationMissing ginputBoxAGUIControl", % "CS Non-cooperation (input)"
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vCustodyScheduleMissing", % "Custody (""for each child"")"
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vCustodySchedulePlusNamesMissing ginputBoxAGUIControl", % "Custody (input)"
-    Gui, MissingGui:Add, Checkbox, % column.1of2 " vChildSchoolMissing", % "Child School Information"
-    Gui, MissingGui:Add, Checkbox, % column.2of2 " vChildFTSchoolMissing", % "Minor Child with job: FT Student Verif"
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vMarriageCertificateMissing", % "Marriage Certificate"
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vLegalNameChangeMissing ginputBoxAGUIControl", % "Name Change (input)"
-    Gui, MissingGui:Add, Checkbox, % column.1of1 " vDependentAdultStudentMissing ginputBoxAGUIControl", % "Dependent Adult Child: FT Student and 50`%+ Expenses (input)"
+    Gui, MissingGui:Add, Checkbox, % column.1of2 " vChildSchoolMissing", % "Child School Information"
+    Gui, MissingGui:Add, Checkbox, % column.2of2 " vChildWithJobFTSchoolMissing", % "Minor Child with Job: FT Student Verif"
+    Gui, MissingGui:Add, Checkbox, % column.1of1 " vDependentAdultStudentMissing ginputBoxAGUIControl", % "Adult Child: FT Student, Expenses, Income (input)"
 
     Gui, MissingGui:Font, bold s9, % "Corbel" ;============================================== ▼ EARNED INCOME SECTION ▼ ===============================================================
     Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+25 column.sepLineBoldLeft
@@ -831,7 +835,7 @@ buildMissingGui() {
 
     Gui, MissingGui:Add, Checkbox, % column.1of2 column.afterDivider " vSelfEmploymentMissing", % "Self-Employment Income"
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vSelfEmploymentScheduleMissing", % "Self-Employment Schedule"
-    Gui, MissingGui:Add, Checkbox, % column.1of1 " vSelfEmploymentBusinessGrossMissing", % "Business Gross (to determine if small business, if using state min wage)"
+    Gui, MissingGui:Add, Checkbox, % column.1of1 " vSelfEmploymentBusinessGrossMissing", % "Business Gross (when using state min wage: to determine if small business)"
 
     Gui, MissingGui:Font, s9, % "Corbel"
     Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+15 column.sepLineSubLeft ;---------------------- ▼ Seasonal-Employment Sub-section ▼ ------------------------------------------------------
@@ -866,7 +870,7 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vAssetsGT1mMissing", % "Assets (>$1m)"
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vUnearnedStatementMissing", % "Blank Unearned Y/N (full text)"
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vAssetsBlankMissing", % "Assets (not answered)"
-    Gui, MissingGui:Add, Checkbox, % column.2of2 " vUnearnedMailedMissing", % "Blank Unearned Y/N (printed, mailed)"
+    Gui, MissingGui:Add, Checkbox, % column.2of2 " vUnearnedPaidLeave", % "Leave of Absence / MN Paid Leave"
 
     Gui, MissingGui:Font, bold s9, % "Corbel" ; ;============================================ ▼ ACTIVITY SECTION ▼ ====================================================================
     Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+46 column.sepLineBoldLeft
@@ -895,7 +899,7 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.2of3 " vEdBSFOneBachelorDegreeMissing", % "Note: Bachelor's Limit"
     Gui, MissingGui:Add, Checkbox, % column.3of3 " vMFIPchildUnderOneExemptionMissing", % "Note: Child < 1 Exempt"
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vEducationEmploymentPlanMissing", % "ES Plan (CCMF Education)"
-    Gui, MissingGui:Add, Checkbox, % column.2of2 " vStudentStatusOrIncomeMissing", % "Adult Student With Income (age < 20)"
+    Gui, MissingGui:Add, Checkbox, % column.2of2 " vStudentStatusOrIncomeMissing", % "PRI Student With Income (under age 20)"
 
     Gui, MissingGui:Font, bold s9, % "Corbel" ;============================================== ▼ PROVIDER SECTION ▼ ====================================================================
     Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+43 column.sepLineBoldLeft
@@ -929,6 +933,7 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
 	Global
     eligActivities := { v2: ""
 		, CCMF: "Eligible activities are:`n  A. Employment of 20+ hours per week (10+ for FT students)`n  B. Activities on a Cash Assistance Employment Plan"
+		, TY: "Eligible activities are:`n  A. Employment of 20+ hours per week (10+ for FT students)`n  B. Education with an approved plan (up to a BA/BS degree)`n  C. Activities on a Cash Assistance Employment Plan"
 		, BSF: "Eligible activities are:`n  A. Employment of 20+ hours per week (10+ for FT students)`n  B. Education with an approved plan (up to a BA/BS degree)`n  C. Activities on a Cash Assistance Employment Plan"
 		, JS: "`n  D. Job Search up to 20 hours per week"
 	, v2end: "" }
@@ -1031,16 +1036,26 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         emailTextString .= enumInc(enum, "email") ". " missingText
 		caseNoteMissingText .= "Cooperation status with Child Support, CS number: " missingInput.ChildSupportNoncooperationMissing ";`n"
     }
-    sharedCustodyOptionsText := "  A. Stating that you have full custody, or`n  B. Your current Parenting Time (shared custody) schedule`n     listing the days and times of the custody switches;"
+    ;sharedCustodyOptionsText := "  A. Stating that you have full custody, or`n  B. Your current Parenting Time (shared custody) schedule`n     listing the days and times of the custody switches;"
+    ;sharedCustodyOptionsText := "  A. Your current Parenting Time (shared custody) schedule`n     listing the days and times of the custody switches, or`n  B. That you have full custody;"
+    sharedCustodyOptionsText := "  A. Your current Parenting Time (shared custody) schedule`n     listing the days and times of the custody switches, or`n  B. No parenting time schedule / you have full custody;"
+    
 	If CustodyScheduleMissing {
-        missingText := "A statement, written by you that is signed and dated, for each child needing CCAP that has a parent not in your household:`n" sharedCustodyOptionsText "`n"
-		missingVerifications[enumInc(enum, "missing") ". " missingText] := 5
+        ;missingText := "A statement, written by you that is signed and dated, for each child needing CCAP that has a parent not in your household:`n" sharedCustodyOptionsText "`n"
+        missingText := "A statement, written by you that is signed and dated, for each child needing CCAP that has a parent not in your household stating:`n" sharedCustodyOptionsText "`n"
+		missingVerifications[enumInc(enum, "missing") ". " missingText] := 6
         emailTextString .= enumInc(enum, "email") ". " RegExReplace(missingText, "`n {1,}", " ")
 		caseNoteMissingText .= "Shared custody / parenting time;`n"
     }
 	If CustodySchedulePlusNamesMissing {
-        missingText := "A statement, written by you that is signed and dated, for " missingInput.CustodySchedulePlusNamesMissing ":`n" sharedCustodyOptionsText "`n"
-		missingVerifications[enumInc(enum, "missing") ". " missingText] := 5
+        ;missingText := "A statement, written by you that is signed and dated, for " missingInput.CustodySchedulePlusNamesMissing ":`n" sharedCustodyOptionsText "`n"
+        missingText := "A statement, written by you that is signed and dated, for " missingInput.CustodySchedulePlusNamesMissing " stating:`n" sharedCustodyOptionsText "`n"
+
+        ;missingVerifications[enumInc(enum, "missing") ". " missingText] := 5
+
+        local tempText := getRowCount(enumInc(enum, "missing") ". " missingText, 60, "")
+        missingVerifications[tempText[1] "`n"] := tempText[2]
+
         emailTextString .= enumInc(enum, "email") ". " RegExReplace(missingText, "`n {1,}", " ")
 		caseNoteMissingText .= "Shared custody / parenting time for " missingInput.CustodySchedulePlusNamesMissing ";`n"
     }
@@ -1060,8 +1075,8 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         ;MEC2 text: Child School Schedule- You can provide the school schedule of each child that needs child care by sending a copy of the days and times of school from the school's website or handbook, 
         ;writing the information on a piece of paper, or telling your worker.
     }
-    If ChildFTSchoolMissing {
-        missingText := "Verification of full-time student status for employed minor children OR their most recent 30 days of income (income is not counted if attending school full-time);`n"
+    If ChildWithJobFTSchoolMissing {
+        missingText := "Verification of full-time student status for your minor children with earned income OR their most recent 30 days of income (income isn't counted if attending school full-time);`n"
         missingVerifications[enumInc(enum, "missing") ". " missingText] := 3
         emailTextString .= enumInc(enum, "email") ". " missingText
 		caseNoteMissingText .= "Minor child FT school status or income;`n"
@@ -1080,7 +1095,7 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
     }
 	If IncomePlusNameMissing {
         ;local tempText := dateObject.needsExtension > -1 ? missingInput.IncomePlusNameMissing "'s most recent 30 days of income" : caseDetails.docType == "Redet" ? missingInput.IncomePlusNameMissing "'s 30 days of income prior to " dateObject.RedetDueMDY : missingInput.IncomePlusNameMissing "'s 30 days of income prior to " dateObject.receivedMDY
-        local tempText := dateObject.needsExtension > -1 ? "for " missingInput.IncomePlusNameMissing : caseDetails.docType == "Redet" ? "prior to " dateObject.RedetDueMDY "for " missingInput.IncomePlusNameMissing : "prior to " dateObject.receivedMDY "for " missingInput.IncomePlusNameMissing
+        local tempText := dateObject.needsExtension > -1 ? "for " missingInput.IncomePlusNameMissing : caseDetails.docType == "Redet" ? "prior to " dateObject.RedetDueMDY " for " missingInput.IncomePlusNameMissing : "prior to " dateObject.receivedMDY " for " missingInput.IncomePlusNameMissing
         missingText := "Verification of the most recent 30 days of income " tempText ";`n"
         clarifiedVerifications[enumInc(enum, "clarify") ". Proof of Financial Information: " missingText] := 2
         emailTextString .= enumInc(enum, "email") ". " missingText
@@ -1213,11 +1228,11 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         emailTextString .= enumInc(enum, "email") ". " missingText
 		caseNoteMissingText .= "VA income;`n"
     }
-    If UnearnedMailedMissing {
-        missingText := "Unearned income questions that were not answered (sent separately);`n"
-        missingVerifications[enumInc(enum, "missing") ". " missingText] := 2
+    If UnearnedPaidLeave {
+        missingText := "Verification of Paid Leave income (such as award letter);`n"
+        missingVerifications[enumInc(enum, "missing") ". " missingText] := 1
         emailTextString .= enumInc(enum, "email") ". " missingText
-        caseNoteMissingText .= "Unearned income yes / no questions (mailed back);`n"
+        caseNoteMissingText .= "Paid leave income;`n"
     }
     
 ; ------------------------------------------------------ ▼ ASSETS ▼ ---------------------------------------------------------------------------------------------------
@@ -1330,23 +1345,20 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
 ; ====================================================== ▼ ** ACTIVITY ▼ ====================================================================================================
 
     If EmploymentIneligibleMissing {
-        ;missingText := "* Your employment does not meet eligible activity requirements. " EligActivityWithJS "`nYou can submit up to 6 months of recent paystubs to meet the requirement.`n"
         missingText := "* Your employment does not meet eligible activity requirements. " caseEligActivities "`nYou can submit up to 6 months of recent paystubs to meet the requirement.`n"
 		missingVerifications[missingText] := 8
         emailTextString .= missingText
 		caseNoteMissingText .= "Employment hours meeting minimum requirement, or other eligible activity;`n"
     }
     If SelfEmploymentIneligibleMissing {
-        ;missingText := "* Your self-employment does not meet activity requirements. Self-employment hours are calculated using 50% of recent gross income, or gross minus expenses on tax return, divided by minimum wage. " EligActivityWithJS "`n"
         missingText := "* Your self-employment does not meet activity requirements. Self-employment hours are calculated using 50% of recent gross income, or gross minus expenses on tax return, divided by minimum wage. " caseEligActivities "`n"
 		missingVerifications[missingText] := 8
         emailTextString .= missingText
 		caseNoteMissingText .= "Self-employment hours meeting minimum requirement, or other eligible activity;`n"
     }
     If EligibleActivityMissing {
-        ;missingText := "* You did not select an eligible activity on the " mec2docType ", which is required. " EligActivityWithJS "`n"
         missingText := "* You did not select an eligible activity on the " mec2docType ", which is required. " caseEligActivities "`n"
-        missingText .= EligibilityForMentalHealthMissing ? "  You selected 'Mental Health Needs.' For that to be an eligible CCAP activity you must have a child under 7 and at least one child receiving the 'Child-Only MFIP' grant.`n" : ""
+        missingText .= EligibilityForMentalHealthMissing ? "  You selected 'Mental Health Needs.' For that to be an eligible CCAP activity you must have a child under 7 and a child receiving the 'Child-Only MFIP' grant.`n" : ""
         local tempText := getRowCount(missingText, 60, "")
         missingVerifications[tempText[1] "`n"] := tempText[2]
         emailTextString .= (EligibilityForMentalHealthMissing ? RTrim(missingText, "`n") " See https://edocs.dhs.state.mn.us/lfserver/Public/DHS-5561-ENG for more information.`n" : missingText)
@@ -1361,7 +1373,6 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         }
     }
 	If ActivityAfterHomelessMissing {
-        ;missingText := "* At the end of the 90-day homeless exemption period, you must have an eligible activity to keep your Child Care Assistance case open. " EligActivityWithoutJS "`n"
         missingText := "* At the end of the 90-day homeless exemption period, you must have an eligible activity to keep your Child Care Assistance case open. " caseEligActivities "`n"
 		missingVerifications[missingText] := 6
         emailTextString .= missingText
@@ -2216,7 +2227,7 @@ coordSaveAndExitApp(reOpen:=0) {
     Global
     Gui, MainGui:Submit, NoHide
     If (ini.employeeInfo.employeeAlwaysBackup == 1 && caseNumber != "") {
-        outputCaseNote("backupNoteButton")
+        outputCaseNote("backupNoteAtExit")
     }
 	WinGetPos, xCaseNotesGet, yCaseNotesGet,,, % "CaseNotes"
 	WinGetPos, xVerificationGet, yVerificationGet,,, % "Missing Verifications"
@@ -2555,10 +2566,12 @@ onBaseImportKeys(CaseNum, docType, DetailText, DetailTabs=1, ToolTipHelp="") {
     ^F9::
         Gui, MainGui:Submit, NoHide
         onBaseImportKeys(caseNumber, "3003 EDAK 0413", "{Text}CCAP CS INCOME CALC")
+        ;onBaseImportKeys(caseNumber, "3003 Calculation Documents", "{Text}CCAP CS INCOME CALC")
     Return
     ^F10::
         Gui, MainGui:Submit, NoHide
         onBaseImportKeys(caseNumber, "3003 EDAK 0413", "{Text}CCAP INCOME CALC")
+        ;onBaseImportKeys(caseNumber, "3003 Calculation Documents", "{Text}CCAP INCOME CALC")
     Return
     ^F11::
         Gui, MainGui:Submit, NoHide
