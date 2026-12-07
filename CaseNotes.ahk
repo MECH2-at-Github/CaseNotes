@@ -1,5 +1,5 @@
 ﻿; Note: This script requires BOM encoding (UTF-8) to display characters properly.
-Version := "v1.1.9"
+Version := "v1.2.0"
 
 ;Future todo ideas:
 
@@ -91,7 +91,7 @@ Global verboseMode := A_ScriptName == "CaseNotes_dev.ahk" ? 1 : 0, extraVerboseM
         , pendingHomelessPreText1: "You may be eligible for expedited CCAP. Due to your reported homelessness, we can approve eligibility even though there are required verifications we do not have yet. "
         , pendingHomelessPreText2: "`n`However, we first need you to report (verbally or written) information that was not entered on the application:`n"
         , approvedWithMissing: "It was approved under the homeless expedited policy which allows us to approve eligibility even though there are verifications we require that we do not have. "
-        , initialApproval: "`nThe initial approval of child care assistance is 30 hours per week for each child. This amount can be increased once we receive your activity verifications and we determine more assistance is needed. `nIf the provider you select is a “High Quality” provider, meaning they are Parent Aware 3⭐ or 4⭐ rated or have an approved accreditation, the hours will automatically increase to 50 per week for preschool age and younger children. `nIf you have a 'copay,' the amount the county pays to the provider will be reduced by the copay amount. Many providers charge more than our maximum rates, and you are responsible for your copay and any amounts the county cannot pay."
+        , initialApproval: "`nThe initial approval of child care assistance is 30 hours per week for each child. This amount can be increased once we receive your activity verifications and we determine more assistance is needed. `nIf the provider you select is a “High Quality” provider, meaning they are Parent Aware 3⭐ or 4⭐ rated or have an approved accreditation, the hours will automatically increase to 50 per week for preschool age and younger children. `nIf you have a 'copay,' the amount CCAP pays to the provider will be reduced by the copay amount. Many providers charge more than CCAP maximum rates, and you are responsible for your copay and any amounts CCAP cannot pay."
         , v2end: "" }
 
 ;Missing Verification globals
@@ -394,17 +394,17 @@ copySharedCustodyEditToCSCoopEdit() {
 
 ;=====================================================================================================================================================================================================
 ;BUILD AND SEND SECTION - BUILD AND SEND SECTION - BUILD AND SEND SECTION - BUILD AND SEND SECTION - BUILD AND SEND SECTION - BUILD AND SEND SECTION - BUILD AND SEND SECTION - BUILD AND SEND SECTION
-makeCaseNote() {
+makeCaseNote(outputInstruction) {
     Global
     If (caseDetails.newChanges) {
-        missingVerifsDoneButton()
+        missingVerifsDoneButton("makeCaseNote")
     }
     Gui, MainGui:Submit, NoHide
     Gui, MissingGui:Submit, NoHide
     optionsSelectedString := caseDetails.docType caseDetails.caseType caseDetails.eligibility (caseDetails.docType != "Redet" ? caseDetails.appType : "") (caseDetails.eligibility == "elig" ? caseDetails.saEntered : "")
-    If ( InStr(optionsSelectedString, "?") ) {
+    If ( outputInstruction != "backupNoteAtExit" && InStr(optionsSelectedString, "?") ) {
         MsgBox,, % "Case Note Error", % "Select options at the top before case noting.`n  (Document type, Program, Eligibility, etc.)"
-        Return false
+        Return 0
     }
     local finishedCaseNote := {}, originalMissingEdit := 14MissingEdit
     local caseDetailsModified := { caseType: caseDetails.caseType, appType: caseDetails.appType, docType: caseDetails.docType, eligibility: caseDetails.eligibility, saEntered: caseDetails.saEntered }
@@ -469,11 +469,11 @@ makeCaseNote() {
 }
 outputCaseNote(outputInstruction:="") {
     Global
-    madeCaseNote := makeCaseNote()
-    If (!madeCaseNote) {
-        Return
-    }
     outputInstruction := Abs(outputInstruction) > 0 || StrLen(outputInstruction) < 1 ? A_GuiControl : outputInstruction
+    madeCaseNote := makeCaseNote(outputInstruction)
+    If (madeCaseNote == 0 && outputInstruction != "backupNoteAtExit") {
+        Return 0
+    }
     ; v2 Convert to switch
     If (outputInstruction == "backupNoteButton" || outputInstruction == "backupNoteAtExit" || ini.employeeInfo.employeeAlwaysBackup == 1) {
         outputCaseNoteBackup(madeCaseNote)
@@ -779,18 +779,41 @@ buildMissingGui() {
     Global
     local lineColor := "0x5" ; https://gist.github.com/jNizM/019696878590071cf739
     local column := smallScreen ? { v2: ""
+        ; small screen
         , 1of1: " x" sizes.marginX " w390 "
-        , 1of2: " x" sizes.marginX " w158 ", 2of2: " x+2 yp+0 w225 "
-        , 1of3: " x" sizes.marginX " w118 ", 2of3: " x+2 yp+0 w125 ", 3of3: " x+2 yp+0 w138 ", 2and3of3: " x+2 yp+0 w265 "
-        , sepLineBoldLeft: " x" sizes.marginX " y+10 h1 border " lineColor, sepLineBoldRight: " x+" sizes.marginX " yp+7 h1 border " lineColor
-        , sepLineSubLeft: " x" sizes.marginX " y+10 h1 " lineColor, sepLineSubRight: " x+" sizes.marginX " yp+7 h1 " lineColor, sepLineLeftLen: 80, sepLineRightLen: 80, textLinePos: "x+" sizes.marginX " yp-7"
-        , afterDivider: " y+8 "
+        , 1of2: " x" sizes.marginX " w158 "
+        , 2of2: " x+2 yp+0 w225 "
+        , 1of3: " x" sizes.marginX " w118 "
+        , 2of3: " x+2 yp+0 w125 "
+        , 3of3: " x+2 yp+0 w138 "
+        , 2and3of3: " x+2 yp+0 w265 "
+        , sepLineBoldLeft: " x" sizes.marginX " y+10 h1 border " lineColor ; smaller
+        , sepLineBoldRight: " x+" sizes.marginX " yp+7 h1 border " lineColor
+        , sepLineSubLeft: " x" sizes.marginX " y+10 h1 " lineColor
+        , sepLineSubRight: " x+" sizes.marginX " yp+7 h1 " lineColor
+        , sepLineLeftLen: 80 ; only a number so that it can be math'd ;
+        , sepLineRightLen: 80
+        , textLinePos: "x+" sizes.marginX " yp-7"
+        , afterDivider: " y+8 " ; smaller
     , v2end: ""} : { v2: ""
+        ; full-size screen
         , 1of1: " x" sizes.marginX " w390 "
-        , 1of2: " x" sizes.marginX " w158 ", 2of2: " x+2 yp+0 w225 "
-        , 1of3: " x" sizes.marginX " w118 ", 2of3: " x+2 yp+0 w125 ", 3of3: " x+2 yp+0 w138 ", 2and3of3: " x+2 yp+0 w265 "
-        , sepLineBoldLeft: " x" sizes.marginX " y+13 h1 border " lineColor, sepLineBoldRight: " x+" sizes.marginX " yp+7 h1 border " lineColor
-        , sepLineSubLeft: " x" sizes.marginX " y+10 h1 " lineColor, sepLineSubRight: " x+" sizes.marginX " yp+7 h1 " lineColor, sepLineLeftLen: 80, sepLineRightLen: 80, textLinePos: "x+" sizes.marginX " yp-7"
+        , 1of2: " x" sizes.marginX " w158 "
+        , 2of2: " x+2 yp+0 w225 "
+        , 1of3: " x" sizes.marginX " w118 "
+        , 2of3: " x+2 yp+0 w125 "
+        , 3of3: " x+2 yp+0 w138 ", 2and3of3: " x+2 yp+0 w265 "
+        , sepLineBoldLeft: " x" sizes.marginX " y+13 h1 border " lineColor
+        , sepLineBoldRight: " x+" sizes.marginX " yp+7 h1 border " lineColor
+        , sepLineSubLeft: " x" sizes.marginX " y+10 h1 " lineColor
+        , sepLineSubRight: " x+" sizes.marginX " yp+7 h1 " lineColor
+        ;, sepLineLeftLen: 80 ; only a number so that it can be math'd ;
+        ;, sepLineLeftLen: 102 ; only a number so that it can be math'd ;
+        , sepLineLeftLen: 106 ; only a number so that it can be math'd ;
+        ;, sepLineRightLen: 80
+        ;, sepLineRightLen: 102
+        , sepLineRightLen: 106
+        , textLinePos: "x+" sizes.marginX " yp-7"
         , afterDivider: " y+11 "
     , v2end: ""}
 
@@ -811,13 +834,15 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vMarriageCertificateMissing", % "Marriage Certificate"
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vLegalNameChangeMissing ginputBoxAGUIControl", % "Name Change (input)"
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vChildSchoolMissing", % "Child School Information"
-    Gui, MissingGui:Add, Checkbox, % column.2of2 " vChildWithJobFTSchoolMissing", % "Minor Child with Job: FT Student Verif"
+    Gui, MissingGui:Add, Checkbox, % column.2of2 " vChildWithJobFTSchoolMissing", % "Minor Child with Job: FT Student Proof"
     Gui, MissingGui:Add, Checkbox, % column.1of1 " vDependentAdultStudentMissing ginputBoxAGUIControl", % "Adult Child: FT Student, Expenses, Income (input)"
 
     Gui, MissingGui:Font, bold s9, % "Corbel" ;============================================== ▼ EARNED INCOME SECTION ▼ ===============================================================
-    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+25 column.sepLineBoldLeft
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+25 column.sepLineBoldLeft
+    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+23 column.sepLineBoldLeft
     Gui, MissingGui:Add, Text, % "x+" sizes.marginX " yp-7", % "EARNED INCOME"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+37 column.sepLineBoldRight
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+37 column.sepLineBoldRight
+    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+23 column.sepLineBoldRight
     Gui, MissingGui:Font
 
     Gui, MissingGui:Add, Checkbox, % column.1of3 column.afterDivider " vIncomeMissing", % "Income"
@@ -828,27 +853,30 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.1of1 " vNewEmploymentMissing", % "New Job At App / End Of Job Search (wage, dates, hours)"
 
     Gui, MissingGui:Font, s9, % "Corbel"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+25 column.sepLineSubLeft ;---------------------- ▼ Self-Employment Sub-section ▼ ----------------------------------------------------------
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+25 column.sepLineSubLeft ;---------------------- ▼ Self-Employment Sub-section ▼ ----------------------------------------------------------
+    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+16 column.sepLineSubLeft ;---------------------- ▼ Self-Employment Sub-section ▼ ----------------------------------------------------------
     Gui, MissingGui:Add, Text, % column.textLinePos, % "SELF-EMPLOYMENT"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+38 column.sepLineSubRight
+    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+16 column.sepLineSubRight
     Gui, MissingGui:Font
 
     Gui, MissingGui:Add, Checkbox, % column.1of2 column.afterDivider " vSelfEmploymentMissing", % "Self-Employment Income"
-    Gui, MissingGui:Add, Checkbox, % column.2of2 " vSelfEmploymentScheduleMissing", % "Self-Employment Schedule"
-    Gui, MissingGui:Add, Checkbox, % column.1of1 " vSelfEmploymentBusinessGrossMissing", % "Business Gross (when using state min wage: to determine if small business)"
+    Gui, MissingGui:Add, Checkbox, % column.2of2 " vSelfEmploymentScheduleMissing", % "Self-Employment Schedule Statement"
 
     Gui, MissingGui:Font, s9, % "Corbel"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+15 column.sepLineSubLeft ;---------------------- ▼ Seasonal-Employment Sub-section ▼ ------------------------------------------------------
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+15 column.sepLineSubLeft ;---------------------- ▼ Seasonal-Employment Sub-section ▼ ------------------------------------------------------
+    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen column.sepLineSubLeft ;---------------------- ▼ Seasonal-Employment Sub-section ▼ ------------------------------------------------------
     Gui, MissingGui:Add, Text, % column.textLinePos, % "SEASONAL EMPLOYMENT"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+22 column.sepLineSubRight
+    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen column.sepLineSubRight
     Gui, MissingGui:Font
 
-    Gui, MissingGui:Add, Checkbox, % column.1of2 column.afterDivider " vSeasonalWorkMissing", % "SE Season Length"
-    Gui, MissingGui:Add, Checkbox, % column.2of2 " vSeasonalOffSeasonMissing ginputBoxAGUIControl", % "SE Info - App In Off-season (input)"
+    Gui, MissingGui:Add, Checkbox, % column.1of2 column.afterDivider " vSeasonalWorkMissing", % "Employment Season Length"
+    Gui, MissingGui:Add, Checkbox, % column.2of2 " vSeasonalOffSeasonMissing ginputBoxAGUIControl", % "Job Info - App In Off-season (input)"
     Gui, MissingGui:Font, s9, % "Corbel"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+30 column.sepLineSubLeft ;---------------------- ▼ Other Income Sub-section ▼ ------------------------------------------------------------
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+30 column.sepLineSubLeft ;---------------------- ▼ Other Income Sub-section ▼ ------------------------------------------------------------
+    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+24 column.sepLineSubLeft ;---------------------- ▼ Other Income Sub-section ▼ ------------------------------------------------------------
     Gui, MissingGui:Add, Text, % column.textLinePos, % "INCOME - OTHER"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+43 column.sepLineSubRight
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+43 column.sepLineSubRight
+    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+24 column.sepLineSubRight
     Gui, MissingGui:Font
 
     Gui, MissingGui:Add, Checkbox, % column.1of1 column.afterDivider " vWorkLeaveMissing", % "Leave Of Absence (dates, pay status, hours, work schedule)"
@@ -856,9 +884,11 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.2of2 " voverIncomeMissing ginputBoxAGUIControl", % "Over-income (input)"
 
     Gui, MissingGui:Font, bold s9, % "Corbel" ;============================================== ▼ UNEARNED INCOME SECTION ▼ =============================================================
-    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+20 column.sepLineBoldLeft
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+20 column.sepLineBoldLeft
+    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+14 column.sepLineBoldLeft
     Gui, MissingGui:Add, Text, % column.textLinePos, % "UNEARNED INCOME"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+29 column.sepLineBoldRight
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+29 column.sepLineBoldRight
+    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+14 column.sepLineBoldRight
     Gui, MissingGui:Font
 
     Gui, MissingGui:Add, Checkbox, % column.1of2 column.afterDivider " vChildSupportIncomeMissing", % "Child Support Income"
@@ -873,9 +903,11 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vUnearnedPaidLeave", % "Leave of Absence / MN Paid Leave"
 
     Gui, MissingGui:Font, bold s9, % "Corbel" ; ;============================================ ▼ ACTIVITY SECTION ▼ ====================================================================
-    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+46 column.sepLineBoldLeft
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+46 column.sepLineBoldLeft
+    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+44 column.sepLineBoldLeft
     Gui, MissingGui:Add, Text, % column.textLinePos, % "ACTIVITY"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+59 column.sepLineBoldRight
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+59 column.sepLineBoldRight
+    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+44 column.sepLineBoldRight
     Gui, MissingGui:Font
     Gui, MissingGui:Add, Checkbox, % column.1of2 column.afterDivider " vJobSearchHoursMissing", % "BSF Job Search Hours"
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vEmploymentIneligibleMissing", % "Employment Not Enough Hours" ; **
@@ -887,24 +919,28 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vMightBeUnableToProvideCareMissing", % "1 Parent Of 2 'Unable to Provide Care'" ; **
 
     Gui, MissingGui:Font, s9, % "Corbel" 
-    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+41 column.sepLineSubLeft ;---------------------- ▼ Education Sub-section ▼ ---------------------------------------------------------------
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+41 column.sepLineSubLeft ;---------------------- ▼ Education Sub-section ▼ ---------------------------------------------------------------
+    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+37 column.sepLineSubLeft ;---------------------- ▼ Education Sub-section ▼ ---------------------------------------------------------------
     Gui, MissingGui:Add, Text, % column.textLinePos, % "EDUCATION"
-    Gui, MissingGui:Add, Text, % "w" + column.sepLineRightLen+54 column.sepLineSubRight
+    ;Gui, MissingGui:Add, Text, % "w" + column.sepLineRightLen+54 column.sepLineSubRight
+    Gui, MissingGui:Add, Text, % "w" + column.sepLineRightLen+37 column.sepLineSubRight
     Gui, MissingGui:Font
 
     Gui, MissingGui:Add, Checkbox, % column.1of3 column.afterDivider " vEdBSFformMissing", % "BSF/TY Edu Form"
     Gui, MissingGui:Add, Checkbox, % column.2of3 " vClassScheduleMissing", % "Class Schedule"
     Gui, MissingGui:Add, Checkbox, % column.3of3 " vEdBSFsecondaryEduFormMissing", % "GED / HS Edu Form"
     Gui, MissingGui:Add, Checkbox, % column.1of3 " vTranscriptMissing", % "Transcript"
-    Gui, MissingGui:Add, Checkbox, % column.2of3 " vEdBSFOneBachelorDegreeMissing", % "Note: Bachelor's Limit"
-    Gui, MissingGui:Add, Checkbox, % column.3of3 " vMFIPchildUnderOneExemptionMissing", % "Note: Child < 1 Exempt"
+    Gui, MissingGui:Add, Checkbox, % column.2of3 " vEdBSFOneBachelorDegreeMissing", % "Text: Bachelor's Limit"
+    Gui, MissingGui:Add, Checkbox, % column.3of3 " vMFIPchildUnderOneExemptionMissing", % "Text: Child < 1 Exempt"
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vEducationEmploymentPlanMissing", % "ES Plan (CCMF Education)"
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vStudentStatusOrIncomeMissing", % "PRI Student With Income (under age 20)"
 
     Gui, MissingGui:Font, bold s9, % "Corbel" ;============================================== ▼ PROVIDER SECTION ▼ ====================================================================
-    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+43 column.sepLineBoldLeft
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+43 column.sepLineBoldLeft
+    Gui, MissingGui:Add, Text, % "w" column.sepLineLeftLen+41 column.sepLineBoldLeft
     Gui, MissingGui:Add, Text, % column.textLinePos, % "PROVIDER"
-    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+57 column.sepLineBoldRight
+    ;Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+57 column.sepLineBoldRight
+    Gui, MissingGui:Add, Text, % "w" column.sepLineRightLen+41 column.sepLineBoldRight
     Gui, MissingGui:Font
 
     Gui, MissingGui:Add, Checkbox, % column.1of2 column.afterDivider " vNoProviderMissing", % "No Provider Listed"
@@ -912,7 +948,7 @@ buildMissingGui() {
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vStartDateMissing", % "Provider Start Date"
     Gui, MissingGui:Add, Checkbox, % column.2of2 " vLNLProviderMissing", % "LNL Acknowledgement"
     Gui, MissingGui:Add, Checkbox, % column.1of2 " vInHomeCareMissing", % "In-Home Care form"
-    Gui, MissingGui:Add, Checkbox, % column.2of2 " vProviderForNonImmigrantMissing", % "Non-citizen/Immigrant Provider Reqs."
+    Gui, MissingGui:Add, Checkbox, % column.2of2 " vProviderForNonCitizenMissing", % "Immigrant/non-citizen: Provider Reqs."
 
     otherHeight := smallScreen ? 30 : 50
     Gui, MissingGui:Add, Checkbox, % column.1of1 " votherInput1 gotherGUI h" otherHeight, % "Other" ;=== ▼ OTHER SECTION ▼ ========================================================
@@ -949,7 +985,7 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         mecCheckboxIds.proofOfIdentity := 1
     }
 	If BCmissing {
-        missingText := "Birth date, relationship, & citizenship verification for: " missingInput.BCmissing
+        missingText := "Birth date, relationship, & citizenship verification for " missingInput.BCmissing
 		clarifiedVerifications[enumInc(enum, "clarify") ". " missingText ";`n"] := 2
         emailTextString .= enumInc(enum, "email") ". " missingText " (example: official Birth Certificate);`n"
 		caseNoteMissingText .= "DoB / citizenship / relationship for: " missingInput.BCmissing ";`n"
@@ -958,7 +994,7 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         mecCheckboxIds.citizenStatus := 1
     }
 	If BCNonCitizenMissing {
-        missingText := "Birth date, relationship, & immigration verification for: " missingInput.BCNonCitizenMissing ";`n"
+        missingText := "Birth date, relationship, & immigration verification for " missingInput.BCNonCitizenMissing ";`n"
 		clarifiedVerifications[enumInc(enum, "clarify") ". " missingText] := 2
         emailTextString .= enumInc(enum, "email") ". " missingText
 		caseNoteMissingText .= "DoB / immigration / relationship for: " missingInput.BCNonCitizenMissing ";`n"
@@ -967,7 +1003,7 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         mecCheckboxIds.citizenStatus := 1
     }
     If FosterChildBCmissing {
-        missingText := "Birth date & citizenship verification, and placement form for: " missingInput.FosterChildBCmissing " (ask the social worker to send these to us)"
+        missingText := "Birth date & citizenship verification, and placement form for " missingInput.FosterChildBCmissing " (ask the social worker to send these to us)"
         local tempText := getRowCount(enumInc(enum, "missing") ". " missingText ";", 60, "")
         clarifiedVerifications[tempText[1] "`n"] := tempText[2]
         emailTextString .= enumInc(enum, "email") ". " missingText ";`n"
@@ -977,7 +1013,7 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         mecCheckboxIds.citizenStatus := 1
     }
     If PaternityMissing {
-        missingText := "Paternity verification for: " missingInput.PaternityMissing " (examples: official Birth Certificate, Recognition of Parentage form. If the father is not listed, contact me for alternatives.)"
+        missingText := "Paternity verification for " missingInput.PaternityMissing " (examples: official Birth Certificate, Recognition of Parentage form. If the father is not listed, contact me for alternatives.)"
         local tempText := getRowCount(enumInc(enum, "clarify") ". " missingText ";", 60, "")
         clarifiedVerifications[tempText[1] "`n"] := tempText[2]
         emailTextString .= enumInc(enum, "email") ". " missingText ";`n"
@@ -1036,22 +1072,16 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         emailTextString .= enumInc(enum, "email") ". " missingText
 		caseNoteMissingText .= "Cooperation status with Child Support, CS number: " missingInput.ChildSupportNoncooperationMissing ";`n"
     }
-    ;sharedCustodyOptionsText := "  A. Stating that you have full custody, or`n  B. Your current Parenting Time (shared custody) schedule`n     listing the days and times of the custody switches;"
-    ;sharedCustodyOptionsText := "  A. Your current Parenting Time (shared custody) schedule`n     listing the days and times of the custody switches, or`n  B. That you have full custody;"
     sharedCustodyOptionsText := "  A. Your current Parenting Time (shared custody) schedule`n     listing the days and times of the custody switches, or`n  B. No parenting time schedule / you have full custody;"
     
 	If CustodyScheduleMissing {
-        ;missingText := "A statement, written by you that is signed and dated, for each child needing CCAP that has a parent not in your household:`n" sharedCustodyOptionsText "`n"
         missingText := "A statement, written by you that is signed and dated, for each child needing CCAP that has a parent not in your household stating:`n" sharedCustodyOptionsText "`n"
 		missingVerifications[enumInc(enum, "missing") ". " missingText] := 6
         emailTextString .= enumInc(enum, "email") ". " RegExReplace(missingText, "`n {1,}", " ")
 		caseNoteMissingText .= "Shared custody / parenting time;`n"
     }
 	If CustodySchedulePlusNamesMissing {
-        ;missingText := "A statement, written by you that is signed and dated, for " missingInput.CustodySchedulePlusNamesMissing ":`n" sharedCustodyOptionsText "`n"
         missingText := "A statement, written by you that is signed and dated, for " missingInput.CustodySchedulePlusNamesMissing " stating:`n" sharedCustodyOptionsText "`n"
-
-        ;missingVerifications[enumInc(enum, "missing") ". " missingText] := 5
 
         local tempText := getRowCount(enumInc(enum, "missing") ". " missingText, 60, "")
         missingVerifications[tempText[1] "`n"] := tempText[2]
@@ -1170,12 +1200,12 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         emailTextString .= enumInc(enum, "email") ". " missingText
 		caseNoteMissingText .= "Self-Employment work schedule;`n"
     }
-    If SelfEmploymentBusinessGrossMissing {
-        missingText := "Information regarding your self-employment business' annual gross income - more/less than $500,000 (optional);`n"
-        missingVerifications[enumInc(enum, "missing") ". " missingText] := 2
-        emailTextString .= enumInc(enum, "email") ". " missingText
-		caseNoteMissingText .= "Self-Employment gross (if subject to small/large min wage: <$500k/yr?) - not required;`n"
-    }
+    ;If SelfEmploymentBusinessGrossMissing {
+        ;missingText := "Information regarding your self-employment business' annual gross income - more/less than $500,000 (optional);`n"
+        ;missingVerifications[enumInc(enum, "missing") ". " missingText] := 2
+        ;emailTextString .= enumInc(enum, "email") ". " missingText
+		;caseNoteMissingText .= "Self-Employment gross (if subject to small/large min wage: <$500k/yr?) - not required;`n"
+    ;}
 ; ------------------------------------------------------ ▼ EXPENSES ▼ ---------------------------------------------------------------------------------------------------
 	If ExpensesMissing {
         missingText := "Proof of Expenses: Healthcare Insurance premiums, child support, spousal support - if not listed on submitted paystubs;`n"
@@ -1263,17 +1293,17 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
     }
 
 ; ====================================================== ▼ EDUCATION ▼ ====================================================================================================
-	If EdBSFformMissing {
-        missingText := ini.caseNoteCountyInfo.countyEdBSF " form (sent separately);`n"
-		missingVerifications[enumInc(enum, "missing") ". " missingText] := 1
-        emailTextString .= enumInc(enum, "email") ". " missingText
-		caseNoteMissingText .= ini.caseNoteCountyInfo.countyEdBSF " form;`n"
-    }
     If EdBSFsecondaryEduFormMissing {
         missingText := ini.caseNoteCountyInfo.countyEdBSFsecondary " form (sent separately);`n"
 		missingVerifications[enumInc(enum, "missing") ". " missingText] := 1
         emailTextString .= enumInc(enum, "email") ". " missingText
 		caseNoteMissingText .= ini.caseNoteCountyInfo.countyEdBSFsecondary " form;`n"
+    }
+	If EdBSFformMissing {
+        missingText := ini.caseNoteCountyInfo.countyEdBSF " form (sent separately);`n"
+		missingVerifications[enumInc(enum, "missing") ". " missingText] := 1
+        emailTextString .= enumInc(enum, "email") ". " missingText
+		caseNoteMissingText .= ini.caseNoteCountyInfo.countyEdBSF " form;`n"
     }
 	If ClassScheduleMissing {
         missingText := "Class schedule with class start/end times and credits;`n"
@@ -1294,16 +1324,30 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
 		caseNoteMissingText .= "* Client informed only up to first bachelor's degree is BSF/TY eligible;`n"
     }
 	If EducationEmploymentPlanMissing {
+        ;If (caseDetails.caseType == "CCMF") {
+        ;} Else {
+        ;}
         missingText := "Cash Assistance Employment Plan listing your education activity and schedule;`n"
 		missingVerifications[enumInc(enum, "missing") ". " missingText] := 2
         emailTextString .= enumInc(enum, "email") ". " missingText
 		caseNoteMissingText .= "ES Plan with education activity and schedule;`n"
     }
 	If MFIPchildUnderOneExemptionMissing {
-        missingText := "* While open on MFIP, education is an eligible activity for CCAP only when it is listed on an active Employment Plan. Due to taking the 'Child Under One Exemption' you are currently exempt from having a plan. If you need CCAP for education, contact your MFIP team to end the exemption.`n"
-		missingVerifications[missingText] := 5
+        If (caseDetails.caseType == "CCMF") {
+            missingText := "* While open on MFIP, education is an eligible activity for CCAP only when it is listed on an active Employment Plan. Due to taking the 'Child Under One Exemption' you are currently exempt from having a plan. If you need CCAP for education, contact your MFIP team to end the exemption.`n"
+            local missingTextAndRows := getRowCount(missingText, 60, "  ")
+            missingVerifications[missingTextAndRows[1] "`n"] := missingTextAndRows[2]
+            ;missingVerifications[missingText] := 5
+            caseNoteMissingText .= "* MFIP client informed EDU must be on ES Plan;`n"
+        } Else {
+            missingText := "* If approved for MFIP (Cash Assistance), education is an eligible activity for CCAP only when it is listed on an Employment Plan. If you take the MFIP 'Child Under One Exemption' you will be exempted from having an Employment Plan and education will not be an eligible activity.`n"
+            local missingTextAndRows := getRowCount(missingText, 60, "  ")
+            missingVerifications[missingTextAndRows[1] "`n"] := missingTextAndRows[2]
+            ;missingVerifications[missingText] := 5
+            caseNoteMissingText .= "* Pending MFIP client warned about child under 1 exemption & education;`n"
+        }
         emailTextString .= missingText
-		caseNoteMissingText .= "* MFIP Client informed EDU must be on ES Plan;`n"
+
     }
     If StudentStatusOrIncomeMissing {
         missingText := "Verification of your student status of being at least halftime, OR your most recent 30 days of income (if you are 19 or under and verify attending school at least halftime, your income is not counted);`n"
@@ -1366,7 +1410,7 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
     }
     If EligibilityForMentalHealthMissing {
         If !EligibleActivityMissing {
-            missingText := "Parent Mental Health Condition form (DHS-8667, sent separately) or a doctor's letter containing all information as listed on that form;`n"
+            missingText := enumInc(enum, "missing") ". Parent Mental Health Condition form (DHS-8667, sent separately) or a doctor's letter containing all information as listed on that form;`n"
             missingVerifications[missingText] := 3
             emailTextString .= enumInc(enum, "email") ". " missingText
             caseNoteMissingText .= "Parent Mental Health Condition verification (such as DHS-8667);`n"
@@ -1397,7 +1441,7 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
         emailTextString .= StrReplace(missingText, "https://bit.ly/CCAPregistration", "https://dcyf.mn.gov/child-care-assistance-program-information-child-care-programs")
 		caseNoteMissingText .= "Registered provider;`n"
     }
-    If ProviderForNonImmigrantMissing {
+    If ProviderForNonCitizenMissing {
         missingText := "* If your child is not a US citizen, Lawful Permanent Resident, lawfully residing non-citizen, or fleeing persecution, assistance can only be approved at a daycare that is subject to public educational standards (Head Start, pre-K, school age program).`n"
         missingVerifications[missingText] := 4
         emailTextString .= missingText
@@ -1473,19 +1517,19 @@ parseMissingVerifications(ByRef missingVerifications, ByRef clarifiedVerificatio
     ;}
 }
 
-missingVerifsDoneButton() {
+missingVerifsDoneButton(caller:="") {
     Global
 	Gui, MainGui:Submit, NoHide
 	Gui, MissingGui:Submit, NoHide
     optionsSelectedString := caseDetails.docType caseDetails.caseType caseDetails.eligibility (caseDetails.docType != "Redet" ? caseDetails.appType : "") (caseDetails.eligibility == "elig" ? caseDetails.saEntered : "")
-    If ( InStr(optionsSelectedString, "?") ) {
+    If ( caller != "makeCaseNote" && InStr(optionsSelectedString, "?") ) {
         MsgBox,, % "Case Note Error", % "Select options at the top before case noting.`n  (Document type, Program, Eligibility, etc.)"
         return false
     }
     showHideControl("MainGui", "Hide", "openLocalSaveButton")
     calcDates()
     emailTextString := "", emailTextObject := {}, mecCheckboxIds := {}, letterTextNumber := 1, letterText := {}, lineNumber := 1, lineCount := 0, enum := { missing: 0, clarify: 0, email: 0, lineCount: 0 }, caseNoteMissingText := "" ; Resetting variables to blank and creating locals
-    showHideControl("MainGui", "Hide", "letter1", "letter2", "letter3", "letter4")
+    showHideControl("MissingGui", "Hide", "letter1", "letter2", "letter3", "letter4")
 	local missingVerifications := {}, clarifiedVerifications := {}
 	missingVerifications := new orderedAssociativeArray(), clarifiedVerifications := new orderedAssociativeArray()
 
@@ -1553,7 +1597,8 @@ missingVerifsDoneButton() {
         waitlistPriorities := { 1: "• Are attending a High School or GED program and are under 21;`n" }
         waitlistPriorities.2 := "• Are attending a High School or GED program;`n"
         waitlistPriorities.3 := waitlistPriorities.2 "• Families in which an applicant is a veteran;`n"
-        waitlistPriorities.4 := waitlistPriorities.3 "• Families which don't qualify for other priorities;`n"
+        waitlistPriorities.4 := waitlistPriorities.3 "• Foster parents, relative caregivers, those with whom a Native American child is placed;`n"
+        waitlistPriorities.5 := waitlistPriorities.4 "• Families which don't qualify for other priorities;`n"
         waitlistText := "
 (
 Due to limited funding, new eligibility for CCAP in " countySpecificText[ini.employeeInfo.employeeCounty].CountyName " is currently limited to those who:
